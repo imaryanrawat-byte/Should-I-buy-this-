@@ -51,8 +51,7 @@ scene.add(ground);
 
 const loader = new GLTFLoader();
 
-loader.load('./assets/rally_car_reference.glb',
- gltf => {
+loader.load('./ergoninane-fast-74.glb', (gltf) => {
    const car = gltf.scene;
    scene.add(car);
    console.log('CAR LOADED');
