@@ -3,56 +3,176 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>3D Car Preview</title>
+    <title>3D Car Game - Landscape</title>
     <style>
         body {
             margin: 0;
             overflow: hidden;
-            background-color: #87CEEB; /* Sky blue */
-            font-family: Arial, sans-serif;
-            touch-action: none; /* Prevents scrolling on mobile */
+            background-color: #87CEEB;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
         }
-        #info {
+        
+        #ui-container {
             position: absolute;
-            top: 10px;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; /* Let clicks pass through to canvas */
+        }
+
+        /* Top Bar for UI */
+        #top-bar {
+            position: absolute;
+            top: 15px;
             width: 100%;
-            text-align: center;
-            color: white;
-            text-shadow: 1px 1px 2px black;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 20px;
+            box-sizing: border-box;
             pointer-events: none;
+        }
+
+        #speedometer {
+            color: white;
+            font-size: 28px;
+            font-weight: 900;
+            text-shadow: 2px 2px 5px rgba(0,0,0,0.8);
+            font-style: italic;
+        }
+        #speedometer span { font-size: 14px; font-weight: normal; }
+
+        #cam-toggle {
+            padding: 10px 20px;
+            background: rgba(0, 0, 0, 0.6);
+            color: white;
+            border: 2px solid rgba(255,255,255,0.3);
+            border-radius: 8px;
+            cursor: pointer;
+            pointer-events: auto;
+            font-weight: bold;
             font-size: 14px;
         }
-        /* Joystick Styling */
-        #joystick-zone {
+
+        /* --- ROUND STEERING WHEEL --- */
+        #wheel-container {
             position: absolute;
             bottom: 20px;
-            left: 20px;
-            width: 120px;
-            height: 120px;
-            background: rgba(255, 255, 255, 0.2);
-            border: 2px solid rgba(255, 255, 255, 0.5);
-            border-radius: 50%;
+            left: 30px;
+            width: 160px;
+            height: 160px;
+            pointer-events: auto;
             display: flex;
             justify-content: center;
             align-items: center;
-            touch-action: none;
         }
-        #joystick-knob {
-            width: 50px;
-            height: 50px;
-            background: rgba(255, 255, 255, 0.8);
+
+        #steering-wheel {
+            width: 140px;
+            height: 140px;
             border-radius: 50%;
-            box-shadow: 0 0 10px rgba(0,0,0,0.3);
+            border: 15px solid #222; /* The wheel rim */
+            background: radial-gradient(circle, rgba(50,50,50,0.8) 30%, rgba(0,0,0,0.2) 70%);
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.8), 0 10px 20px rgba(0,0,0,0.5);
+            position: relative;
+            cursor: grab;
+            /* We will rotate this element via JS */
+            transform: rotate(0deg); 
+        }
+        #steering-wheel:active { cursor: grabbing; }
+
+        /* Wheel Spokes */
+        #steering-wheel::before, #steering-wheel::after {
+            content: '';
+            position: absolute;
+            background: #222;
+            top: 50%; left: 50%;
+            transform-origin: center center;
+        }
+        #steering-wheel::before {
+            width: 100%; height: 12px;
+            transform: translate(-50%, -50%);
+        }
+        #steering-wheel::after {
+            width: 12px; height: 100%;
+            transform: translate(-50%, -50%);
+        }
+        
+        /* Center Hub */
+        #wheel-hub {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 40px; height: 40px;
+            background: #444;
+            border-radius: 50%;
+            border: 2px solid #111;
+            z-index: 2;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+        }
+
+        /* --- PEDALS --- */
+        #pedals-container {
+            position: absolute;
+            bottom: 20px;
+            right: 30px;
+            display: flex;
+            flex-direction: row;
+            gap: 15px;
+            pointer-events: auto;
+            align-items: flex-end;
+        }
+
+        .pedal-btn {
+            width: 65px;
+            height: 65px;
+            border-radius: 50%;
+            background: rgba(30, 30, 30, 0.85);
+            color: white;
+            border: 3px solid rgba(255,255,255,0.2);
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+            transition: transform 0.1s, background 0.1s;
+        }
+
+        .pedal-btn:active { transform: scale(0.9); }
+        #btn-gas:active { background: #4CAF50; border-color: #4CAF50; }
+        #btn-brake:active { background: #f44336; border-color: #f44336; }
+        #btn-reverse:active { background: #2196F3; border-color: #2196F3; }
+
+        /* Make buttons slightly larger on smaller screens (landscape phones) */
+        @media (max-height: 500px) {
+            .pedal-btn { width: 55px; height: 55px; font-size: 12px; }
+            #wheel-container { transform: scale(0.8); transform-origin: bottom left; left: 10px; bottom: 10px; }
+            #pedals-container { right: 10px; bottom: 10px; gap: 10px; }
         }
     </style>
 </head>
 <body>
-    <div id="info">Drag joystick to drive<br>Click & Drag screen to orbit camera</div>
-    <div id="joystick-zone">
-        <div id="joystick-knob"></div>
+    <div id="ui-container">
+        <div id="top-bar">
+            <div id="speedometer">0 <span>km/h</span></div>
+            <button id="cam-toggle">CAM: FOLLOW</button>
+        </div>
+
+        <div id="wheel-container">
+            <div id="steering-wheel">
+                <div id="wheel-hub"></div>
+            </div>
+        </div>
+
+        <div id="pedals-container">
+            <div class="pedal-btn" id="btn-reverse">REV</div>
+            <div class="pedal-btn" id="btn-brake">BRK</div>
+            <div class="pedal-btn" id="btn-gas">GAS</div>
+        </div>
     </div>
 
-    <!-- Import Map for Three.js -->
     <script type="importmap">
         {
             "imports": {
@@ -67,69 +187,82 @@
         import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
         import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-        // --- 1. SETUP SCENE, CAMERA, RENDERER ---
+        // --- SCENE SETUP ---
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0x87CEEB);
-        scene.fog = new THREE.Fog(0x87CEEB, 20, 100); // Adds depth
+        scene.fog = new THREE.Fog(0x87CEEB, 30, 150);
 
-        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
-        camera.position.set(0, 5, 10);
-
+        const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1000);
+        
         const renderer = new THREE.WebGLRenderer({ antialias: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-        renderer.shadowMap.enabled = true; // Enable shadows
+        renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         document.body.appendChild(renderer.domElement);
 
-        // --- 2. LIGHTING ---
-        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 1.5);
-        hemiLight.position.set(0, 20, 0);
+        // --- LIGHTING ---
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 1.2);
         scene.add(hemiLight);
 
         const dirLight = new THREE.DirectionalLight(0xffffff, 2);
-        dirLight.position.set(10, 20, 10);
+        dirLight.position.set(20, 40, 20);
         dirLight.castShadow = true;
-        dirLight.shadow.camera.top = 20;
-        dirLight.shadow.camera.bottom = -20;
-        dirLight.shadow.camera.left = -20;
-        dirLight.shadow.camera.right = 20;
+        dirLight.shadow.camera.top = 50;
+        dirLight.shadow.camera.bottom = -50;
+        dirLight.shadow.camera.left = -50;
+        dirLight.shadow.camera.right = 50;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
         scene.add(dirLight);
 
-        // --- 3. ENVIRONMENT (Ground & Grid) ---
-        // Solid ground
-        const groundGeo = new THREE.PlaneGeometry(200, 200);
-        const groundMat = new THREE.MeshStandardMaterial({ color: 0x2c3e50, roughness: 0.8 });
-        const ground = new THREE.Mesh(groundGeo, groundMat);
+        // --- ENVIRONMENT ---
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0x2c3e50, roughness: 0.9 });
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), groundMat);
         ground.rotation.x = -Math.PI / 2;
         ground.receiveShadow = true;
         scene.add(ground);
 
-        // Grid for visual reference (makes movement obvious)
-        const grid = new THREE.GridHelper(200, 100, 0xffffff, 0xaaaaaa);
-        grid.material.opacity = 0.2;
+        const grid = new THREE.GridHelper(500, 250, 0xffffff, 0xaaaaaa);
+        grid.material.opacity = 0.15;
         grid.material.transparent = true;
         scene.add(grid);
 
-        // --- 4. CAMERA CONTROLS (Orbit) ---
-        // This lets the user look around, but we will make it follow the car later
+        // --- CAMERA CONTROLS ---
         const controls = new OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.05;
-        controls.maxPolarAngle = Math.PI / 2 - 0.05; // Don't go under ground
+        controls.maxPolarAngle = Math.PI / 2 - 0.05;
         controls.enablePan = false;
+        controls.enabled = false; // Disabled by default in Follow mode
 
-        // --- 5. LOAD THE CAR ---
-        let carModel = null;
-        const carGroup = new THREE.Group(); // Group allows us to move/rotate the car easily
+        // --- CAR SETUP ---
+        const carGroup = new THREE.Group();
         scene.add(carGroup);
 
+        // Physics
+        let carSpeed = 0;
+        const maxForwardSpeed = 30;
+        const maxReverseSpeed = -10;
+        const acceleration = 15;
+        const brakingForce = 25;
+        const friction = 5;
+        const maxTurnSpeed = 2.2; // Radians per second
+        
+        // Inputs
+        let steerInput = 0; // -1 to 1
+        let isGasPressed = false;
+        let isBrakePressed = false;
+        let isReversePressed = false;
+        
+        let currentCamMode = 'follow';
+
+        // --- LOAD CAR MODEL ---
         const loader = new GLTFLoader();
-        // NOTICE: The path is now './ergoninane-fast-74.glb' (root directory)
+        // IMPORTANT: Make sure this matches your repo file name
         loader.load('./ergoninane-fast-74.glb', (gltf) => {
-            carModel = gltf.scene;
+            const carModel = gltf.scene;
             
-            // Setup shadows for the car
             carModel.traverse((node) => {
                 if (node.isMesh) {
                     node.castShadow = true;
@@ -137,146 +270,219 @@
                 }
             });
 
-            // Optional: Scale car if it's too big or small. Adjust if needed.
-            // carModel.scale.set(0.5, 0.5, 0.5);
+            // If the car is facing the wrong way by default, you can rotate it here:
+            // carModel.rotation.y = Math.PI; 
 
-            // Add to group
             carGroup.add(carModel);
             
-            // Position camera initially behind car
-            camera.position.set(0, 3, -8);
+            // Initial Camera
+            camera.position.set(0, 5, -12);
             controls.target.set(0, 1, 0);
-            
-            console.log('Car Loaded Successfully');
         }, undefined, (error) => {
-            console.error('Error loading car model:', error);
-            // Fallback box if file is missing (so you know it's working)
-            const box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 2), new THREE.MeshStandardMaterial({color: 0xff0000}));
+            console.error('Error loading car:', error);
+            const box = new THREE.Mesh(new THREE.BoxGeometry(2, 1, 4), new THREE.MeshStandardMaterial({color: 0xff0000}));
             box.castShadow = true;
             carGroup.add(box);
         });
 
-        // --- 6. JOYSTICK LOGIC ---
-        const joystickZone = document.getElementById('joystick-zone');
-        const joystickKnob = document.getElementById('joystick-knob');
+        // --- ROUND STEERING WHEEL LOGIC ---
+        const wheelElement = document.getElementById('steering-wheel');
+        let isDraggingWheel = false;
+        let currentWheelRotation = 0;
         
-        let joystickActive = false;
-        let joystickVector = { x: 0, y: 0 }; // x: left/right, y: forward/back
-        const maxDist = 35; // Max distance knob can move from center
-
-        const handleStart = (e) => {
-            joystickActive = true;
-            handleMove(e);
+        // Calculate angle from center of the wheel to the mouse/finger
+        const getAngle = (clientX, clientY) => {
+            const rect = wheelElement.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            // Math.atan2 returns radians. We convert to degrees for easier UI math
+            return Math.atan2(clientY - centerY, clientX - centerX) * (180 / Math.PI);
         };
 
-        const handleMove = (e) => {
-            if (!joystickActive) return;
-            
-            // Get touch or mouse coordinates
+        let startAngle = 0;
+        let startRotation = 0;
+
+        const onWheelStart = (e) => {
+            isDraggingWheel = true;
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            startAngle = getAngle(clientX, clientY);
+            startRotation = currentWheelRotation;
+        };
+
+        const onWheelMove = (e) => {
+            if (!isDraggingWheel) return;
+            e.preventDefault(); // Prevent scrolling
+
             const clientX = e.touches ? e.touches[0].clientX : e.clientX;
             const clientY = e.touches ? e.touches[0].clientY : e.clientY;
             
-            const rect = joystickZone.getBoundingClientRect();
-            const centerX = rect.left + rect.width / 2;
-            const centerY = rect.top + rect.height / 2;
+            const currentAngle = getAngle(clientX, clientY);
             
-            let deltaX = clientX - centerX;
-            let deltaY = clientY - centerY;
+            // Calculate how much the finger moved around the circle
+            let angleDiff = currentAngle - startAngle;
             
-            // Calculate distance
-            const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
-            
-            // Constrain knob
-            if (distance > maxDist) {
-                deltaX = (deltaX / distance) * maxDist;
-                deltaY = (deltaY / distance) * maxDist;
+            // Handle wrap-around (e.g., jumping from 179deg to -179deg)
+            if (angleDiff > 180) angleDiff -= 360;
+            if (angleDiff < -180) angleDiff += 360;
+
+            // Update rotation, limit max turning to 120 degrees left/right
+            currentWheelRotation = startRotation + angleDiff;
+            currentWheelRotation = Math.max(-120, Math.min(120, currentWheelRotation));
+
+            // Apply visual rotation
+            wheelElement.style.transform = `rotate(${currentWheelRotation}deg)`;
+
+            // Map -120 to 120 degrees into -1 to 1 steering input
+            steerInput = currentWheelRotation / 120;
+        };
+
+        const onWheelEnd = () => {
+            isDraggingWheel = false;
+            // Spring back to center smoothly
+            const springBack = () => {
+                if (isDraggingWheel) return;
+                currentWheelRotation *= 0.8; // Friction
+                if (Math.abs(currentWheelRotation) < 1) {
+                    currentWheelRotation = 0;
+                    steerInput = 0;
+                } else {
+                    steerInput = currentWheelRotation / 120;
+                }
+                wheelElement.style.transform = `rotate(${currentWheelRotation}deg)`;
+                requestAnimationFrame(springBack);
+            };
+            springBack();
+        };
+
+        wheelElement.addEventListener('mousedown', onWheelStart);
+        document.addEventListener('mousemove', onWheelMove);
+        document.addEventListener('mouseup', onWheelEnd);
+        
+        wheelElement.addEventListener('touchstart', onWheelStart, {passive: false});
+        document.addEventListener('touchmove', onWheelMove, {passive: false});
+        document.addEventListener('touchend', onWheelEnd);
+
+        // --- PEDALS LOGIC ---
+        const bindPedal = (id, downCallback, upCallback) => {
+            const btn = document.getElementById(id);
+            btn.addEventListener('mousedown', downCallback);
+            btn.addEventListener('mouseup', upCallback);
+            btn.addEventListener('mouseleave', upCallback);
+            btn.addEventListener('touchstart', (e) => { e.preventDefault(); downCallback(); });
+            btn.addEventListener('touchend', (e) => { e.preventDefault(); upCallback(); });
+        };
+
+        bindPedal('btn-gas', () => isGasPressed = true, () => isGasPressed = false);
+        bindPedal('btn-brake', () => isBrakePressed = true, () => isBrakePressed = false);
+        bindPedal('btn-reverse', () => isReversePressed = true, () => isReversePressed = false);
+
+        // --- CAMERA TOGGLE ---
+        const camToggleBtn = document.getElementById('cam-toggle');
+        camToggleBtn.addEventListener('click', () => {
+            if (currentCamMode === 'follow') {
+                currentCamMode = 'orbit';
+                controls.enabled = true;
+                camToggleBtn.innerText = "CAM: ORBIT";
+            } else {
+                currentCamMode = 'follow';
+                controls.enabled = false;
+                camToggleBtn.innerText = "CAM: FOLLOW";
             }
-            
-            // Move visual knob
-            joystickKnob.style.transform = `translate(${deltaX}px, ${deltaY}px)`;
-            
-            // Normalize values (-1 to 1)
-            joystickVector.x = deltaX / maxDist;
-            joystickVector.y = deltaY / maxDist;
-        };
+        });
 
-        const handleEnd = () => {
-            joystickActive = false;
-            joystickKnob.style.transform = `translate(0px, 0px)`;
-            joystickVector = { x: 0, y: 0 };
-        };
-
-        // Attach events
-        joystickZone.addEventListener('touchstart', handleStart);
-        joystickZone.addEventListener('touchmove', handleMove);
-        joystickZone.addEventListener('touchend', handleEnd);
-        
-        joystickZone.addEventListener('mousedown', handleStart);
-        document.addEventListener('mousemove', handleMove);
-        document.addEventListener('mouseup', handleEnd);
-
-        // --- 7. ANIMATION & MOVEMENT LOOP ---
+        // --- GAME LOOP ---
         const clock = new THREE.Clock();
-        
-        // Physics variables
-        const speed = 10; // Movement speed
-        const turnSpeed = 2.0; // Turning speed
+        const speedDisplay = document.querySelector('#speedometer');
 
         function animate() {
             requestAnimationFrame(animate);
             
-            const delta = clock.getDelta();
-            
-            if (carModel) {
-                // --- CAR MOVEMENT MATH ---
-                // joystickVector.y goes from -1 (up/forward) to 1 (down/backward)
-                // Invert y so dragging up moves forward
-                const moveInput = -joystickVector.y; 
-                const turnInput = joystickVector.x;
+            const delta = Math.min(clock.getDelta(), 0.1); 
 
-                if (Math.abs(moveInput) > 0.1) {
-                    // Move forward/backward based on direction car is facing
-                    const moveDistance = moveInput * speed * delta;
-                    
-                    // Calculate forward vector based on car's rotation
-                    const forward = new THREE.Vector3(0, 0, 1);
-                    forward.applyQuaternion(carGroup.quaternion);
-                    
-                    carGroup.position.addScaledVector(forward, moveDistance);
+            // 1. APPLY PHYSICS
+            if (isGasPressed) {
+                carSpeed += acceleration * delta;
+            } else if (isBrakePressed) {
+                if (carSpeed > 0) {
+                    carSpeed -= brakingForce * delta;
+                } else if (carSpeed < 0) {
+                    carSpeed += brakingForce * delta; 
                 }
-
-                if (Math.abs(turnInput) > 0.1) {
-                    // Rotate car
-                    carGroup.rotation.y -= turnInput * turnSpeed * delta;
-                }
-
-                // --- CAMERA FOLLOW LOGIC ---
-                // Desired camera position is behind the car
-                // We use a target position and lerp (smoothly move) towards it
-                const targetCamPos = new THREE.Vector3(0, 4, -10); // Local space behind car
-                targetCamPos.applyQuaternion(carGroup.quaternion);
-                targetCamPos.add(carGroup.position);
-
-                // Only update orbit controls target if car is moving, otherwise let user look around
-                if (Math.abs(moveInput) > 0.1 || Math.abs(turnInput) > 0.1) {
-                    controls.target.lerp(carGroup.position, 0.1); // Smooth follow
-                    
-                    // Optional: force camera behind car (can be annoying for user, but feels like game)
-                    // camera.position.lerp(targetCamPos, 0.05); 
+            } else if (isReversePressed) {
+                carSpeed -= acceleration * delta;
+            } else {
+                // Coasting friction
+                if (carSpeed > 0) {
+                    carSpeed -= friction * delta;
+                    if (carSpeed < 0) carSpeed = 0;
+                } else if (carSpeed < 0) {
+                    carSpeed += friction * delta;
+                    if (carSpeed > 0) carSpeed = 0;
                 }
             }
 
-            controls.update(); // Required for damping
+            // Clamp Speed
+            carSpeed = Math.max(maxReverseSpeed, Math.min(carSpeed, maxForwardSpeed));
+
+            // Apply Movement & Steering
+            if (Math.abs(carSpeed) > 0.5) {
+                const speedRatio = Math.abs(carSpeed) / maxForwardSpeed;
+                const directionMultiplier = carSpeed > 0 ? 1 : -1; 
+                
+                // Turn car
+                carGroup.rotation.y -= steerInput * maxTurnSpeed * directionMultiplier * delta;
+
+                // Move car forward based on its facing direction
+                const forward = new THREE.Vector3(0, 0, 1);
+                forward.applyQuaternion(carGroup.quaternion);
+                carGroup.position.addScaledVector(forward, carSpeed * delta);
+            }
+
+            // Update Speedometer
+            speedDisplay.innerHTML = `${Math.abs(Math.round(carSpeed * 3.6))} <span>km/h</span>`;
+
+            // 2. CAMERA LOGIC
+            if (currentCamMode === 'follow') {
+                // Target position behind the car
+                const idealOffset = new THREE.Vector3(0, 6, -14);
+                idealOffset.applyQuaternion(carGroup.quaternion);
+                idealOffset.add(carGroup.position);
+
+                // Smooth movement
+                camera.position.lerp(idealOffset, 5 * delta);
+                
+                // Look slightly ahead of the car
+                const lookTarget = carGroup.position.clone().add(
+                    new THREE.Vector3(0, 2, 5).applyQuaternion(carGroup.quaternion)
+                );
+                controls.target.lerp(lookTarget, 5 * delta);
+                
+                camera.lookAt(lookTarget);
+
+            } else {
+                // Orbit mode: just keep the target on the car
+                controls.target.lerp(carGroup.position, 5 * delta);
+            }
+
+            controls.update();
             renderer.render(scene, camera);
         }
 
         animate();
 
-        // --- 8. HANDLE WINDOW RESIZE ---
+        // --- RESIZE HANDLER ---
+        // Auto-force landscape prompt if on mobile portrait
+        function checkOrientation() {
+            if (window.innerHeight > window.innerWidth && /Mobi|Android/i.test(navigator.userAgent)) {
+                // Optional: Add a CSS overlay telling them to rotate device
+            }
+        }
         window.addEventListener('resize', () => {
             camera.aspect = window.innerWidth / window.innerHeight;
             camera.updateProjectionMatrix();
             renderer.setSize(window.innerWidth, window.innerHeight);
+            checkOrientation();
         });
     </script>
 </body>
