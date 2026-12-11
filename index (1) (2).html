@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Car Physics Test Course</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; overflow: hidden; background: #87ceeb; font-family: 'Segoe UI', Tahoma, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+        #ui-container { position: absolute; inset: 0; pointer-events: none; color: #fff; }
+        #top-bar { position: absolute; top: 14px; left: 0; width: 100%; padding: 0 18px; display: flex; align-items: flex-start; justify-content: space-between; }
+        #speedometer { font-size: 28px; font-weight: 900; font-style: italic; text-shadow: 2px 2px 5px #000; }
+        #speedometer span { font-size: 14px; font-weight: 500; }
+        #gear-controls { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; pointer-events: auto; }
+        #gear-display { min-width: 76px; padding: 8px 12px; border-radius: 8px; background: #000a; text-align: center; font-size: 16px; font-weight: 900; text-shadow: 1px 1px 3px #000; }
+        .gear-shift-btn, #cam-toggle { border: 2px solid #ffffff55; border-radius: 8px; background: #000a; color: white; cursor: pointer; font-weight: bold; }
+        .gear-shift-btn { width: 38px; height: 38px; font-size: 22px; }
+        #cam-toggle { padding: 10px 14px; pointer-events: auto; font-size: 13px; }
+        #course-label { position: absolute; top: 62px; left: 18px; padding: 7px 10px; border-radius: 6px; background: #0008; font-size: 12px; line-height: 1.45; text-shadow: 1px 1px 2px #000; }
+        #wheel-container { position: absolute; left: 25px; bottom: 18px; width: 150px; height: 150px; pointer-events: auto; display: grid; place-items: center; }
+        #steering-wheel { width: 140px; height: 140px; border: 14px solid #222; border-radius: 50%; background: radial-gradient(circle, #5558 28%, #0003 70%); box-shadow: inset 0 0 18px #000b, 0 8px 18px #0008; position: relative; cursor: grab; touch-action: none; }
+        #steering-wheel::before, #steering-wheel::after { content: ''; position: absolute; top: 50%; left: 50%; background: #222; }
+        #steering-wheel::before { width: 100%; height: 11px; transform: translate(-50%, -50%); }
+        #steering-wheel::after { width: 11px; height: 100%; transform: translate(-50%, -50%); }
+        #wheel-hub { position: absolute; z-index: 2; top: 50%; left: 50%; width: 38px; height: 38px; transform: translate(-50%, -50%); border: 2px solid #111; border-radius: 50%; background: #555; }
+        #pedals-container { position: absolute; right: 25px; bottom: 22px; display: flex; align-items: flex-end; gap: 12px; pointer-events: auto; }
+        .pedal-btn { width: 64px; height: 64px; display: grid; place-items: center; border: 3px solid #ffffff44; border-radius: 50%; background: #1e1e1edb; color: white; font-size: 13px; font-weight: bold; cursor: pointer; touch-action: none; }
+        #btn-gas:active { background: #4caf50; } #btn-brake:active { background: #e53935; } #btn-reverse:active { background: #1976d2; }
+        @media (max-height: 500px) { #wheel-container { transform: scale(.75); transform-origin: bottom left; left: 10px; bottom: 8px; } #pedals-container { right: 10px; bottom: 10px; gap: 8px; } .pedal-btn { width: 54px; height: 54px; } }
+        @media (max-width: 520px) { #course-label { top: 60px; font-size: 10px; } #wheel-container { left: 8px; transform: scale(.82); transform-origin: bottom left; } #pedals-container { right: 8px; gap: 6px; } .pedal-btn { width: 54px; height: 54px; font-size: 11px; } #top-bar { padding: 0 9px; } #cam-toggle { padding: 9px 8px; font-size: 11px; } }
+    </style>
+</head>
+<body>
+    <div id="ui-container">
+        <div id="top-bar">
+            <div id="speedometer">0 <span>km/h</span></div>
+            <div id="gear-controls">
+                <button class="gear-shift-btn" id="gear-down" aria-label="Shift down">−</button>
+                <div id="gear-display">GEAR 1</div>
+                <button class="gear-shift-btn" id="gear-up" aria-label="Shift up">+</button>
+            </div>
+            <button id="cam-toggle">CAM: FOLLOW</button>
+        </div>
+        <div id="course-label">PHYSICS TEST COURSE<br>Slalom · grip pads · collision barriers</div>
+        <div id="wheel-container"><div id="steering-wheel"><div id="wheel-hub"></div></div></div>
+        <div id="pedals-container">
+            <div class="pedal-btn" id="btn-reverse">REV</div>
+            <div class="pedal-btn" id="btn-brake">BRK</div>
+            <div class="pedal-btn" id="btn-gas">GAS</div>
+        </div>
+    </div>
+    <script type="importmap">
+        {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+    </script>
+    <script type="module">
+        import * as THREE from 'three';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x9bc9e0);
+        scene.fog = new THREE.Fog(0x9bc9e0, 100, 280);
+        const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 700);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(innerWidth, innerHeight);
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.body.appendChild(renderer.domElement);
+
+        scene.add(new THREE.HemisphereLight(0xffffff, 0x596b55, 1.35));
+        const sun = new THREE.DirectionalLight(0xffffff, 2.1);
+        sun.position.set(-30, 55, 25);
+        sun.castShadow = true;
+        sun.shadow.camera.left = -90; sun.shadow.camera.right = 90;
+        sun.shadow.camera.top = 90; sun.shadow.camera.bottom = -90;
+        sun.shadow.mapSize.set(2048, 2048);
+        scene.add(sun);
+
+        const mat = (color, roughness = 0.9) => new THREE.MeshStandardMaterial({ color, roughness });
+        const grassMat = mat(0x527d43), asphaltMat = mat(0x373b40), gravelMat = mat(0x998d78), wetMat = mat(0x334957, 0.3);
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), grassMat);
+        ground.rotation.x = -Math.PI / 2; ground.position.y = -0.08; ground.receiveShadow = true; scene.add(ground);
+
+        function slab(x, z, width, depth, material, y = 0) {
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, 0.12, depth), material);
+            mesh.position.set(x, y - 0.06, z); mesh.receiveShadow = true; mesh.castShadow = true; scene.add(mesh);
+            return mesh;
+        }
+        slab(0, 0, 140, 110, asphaltMat);
+        slab(29, 20, 24, 22, gravelMat, 0.015);
+        slab(29, -20, 24, 22, wetMat, 0.015);
+        const lineMat = new THREE.MeshStandardMaterial({ color: 0xf1e9c7, emissive: 0x19160d });
+        function roadLine(x, z, width, depth) {
+            const line = new THREE.Mesh(new THREE.BoxGeometry(width, 0.025, depth), lineMat);
+            line.position.set(x, 0.025, z); scene.add(line);
+        }
+        // A broad marked loop and lane dividers make speed and cornering easy to judge.
+        for (let x = -48; x <= 48; x += 6) { roadLine(x, -34, 2.2, 0.16); roadLine(x, 34, 2.2, 0.16); }
+        for (let z = -30; z <= 30; z += 6) { roadLine(-48, z, 0.16, 2.2); roadLine(48, z, 0.16, 2.2); }
+        for (let z = -30; z <= 30; z += 5) roadLine(0, z, 0.14, 2.2);
+        function textMarker(text, x, z, color = 0xffffff) {
+            const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 128;
+            const ctx = canvas.getContext('2d'); ctx.fillStyle = `#${color.toString(16).padStart(6, '0')}`;
+            ctx.font = 'bold 54px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, 256, 64);
+            const texture = new THREE.CanvasTexture(canvas);
+            const sign = new THREE.Mesh(new THREE.PlaneGeometry(18, 4.5), new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide }));
+            sign.rotation.x = -Math.PI / 2; sign.position.set(x, 0.035, z); scene.add(sign);
+        }
+        textMarker('SLALOM', -25, 31);
+        textMarker('GRAVEL', 29, 31, 0x332719);
+        textMarker('LOW GRIP', 29, -31, 0xcceeff);
+        textMarker('BRAKE TEST', 0, -42);
+
+        const colliders = [];
+        const orange = mat(0xff702e, 0.72), white = mat(0xf1f1eb), barrierMat = mat(0xd8d8d0);
+        function addCone(x, z) {
+            const cone = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.05, 12), orange);
+            cone.position.set(x, 0.53, z); cone.castShadow = true; scene.add(cone);
+            const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.31, 0.12, 12), white);
+            stripe.position.set(x, 0.47, z); scene.add(stripe);
+            colliders.push({ type: 'circle', x, z, radius: 0.48 });
+        }
+        for (let i = 0; i < 7; i++) addCone(-31 + (i % 2) * 5, 23 - i * 7);
+        for (let i = 0; i < 5; i++) addCone(13 + i * 7, 2);
+        function addBarrier(x, z, width, depth) {
+            const block = new THREE.Mesh(new THREE.BoxGeometry(width, 0.9, depth), barrierMat);
+            block.position.set(x, 0.45, z); block.castShadow = true; block.receiveShadow = true; scene.add(block);
+            const stripe = new THREE.Mesh(new THREE.BoxGeometry(width, 0.22, depth + 0.02), orange);
+            stripe.position.set(x, 0.62, z); scene.add(stripe);
+            colliders.push({ type: 'box', x, z, halfWidth: width / 2, halfDepth: depth / 2 });
+        }
+        addBarrier(-37, -17, 8, 0.8); addBarrier(-22, -17, 8, 0.8);
+        addBarrier(0, -48, 52, 0.9); addBarrier(0, 48, 52, 0.9);
+        addBarrier(-63, 0, 0.9, 84); addBarrier(63, 0, 0.9, 84);
+        for (let x = -52; x <= 52; x += 4) { addCone(x, -53); }
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true; controls.dampingFactor = 0.06;
+        controls.maxPolarAngle = Math.PI / 2 - 0.04; controls.enablePan = false; controls.enabled = false;
+        const carGroup = new THREE.Group(); scene.add(carGroup);
+        const vehicleVisual = new THREE.Group(); carGroup.add(vehicleVisual);
+        const wheelStates = [];
+        function registerWheel(node, isFront) {
+            const geometry = node.geometry;
+            if (geometry && !geometry.boundingBox) geometry.computeBoundingBox();
+            const bounds = geometry?.boundingBox;
+            const size = bounds ? bounds.getSize(new THREE.Vector3()) : new THREE.Vector3(1, 1, 1);
+            let axleAxis = 'x';
+            if (size.y < size.x && size.y <= size.z) axleAxis = 'y';
+            else if (size.z < size.x && size.z < size.y) axleAxis = 'z';
+            wheelStates.push({ node, isFront, baseQuaternion: node.quaternion.clone(), axleAxis });
+        }
+        let bodyRoll = 0, bodyPitch = 0, rollVelocity = 0, pitchVelocity = 0;
+        let carSpeed = 0, steeringAngle = 0, currentHeading = 0;
+        const velocity = new THREE.Vector3();
+        const wheelbase = 2.7, maxSteerAngle = 0.55;
+        const gearMaxSpeeds = [35, 65, 100, 135, 170].map(value => value / 3.6);
+        const gearRatios = [1, 0.88, 0.77, 0.68, 0.60];
+        let currentGear = 0, enginePower = 0, steerInput = 0, throttleInput = 0, brakeInput = 0;
+        let brakePressure = 0, yawRate = 0;
+        let currentCamMode = 'follow';
+        const loader = new GLTFLoader();
+        loader.load('./ergoninane-fast-74.glb', gltf => {
+            const model = gltf.scene;
+            model.traverse(node => {
+                if (!node.isMesh) return;
+                node.castShadow = true; node.receiveShadow = true;
+                const name = node.name.toLowerCase();
+                if (name.includes('wheel') || name.includes('tire')) {
+                    const isFront = name.includes('front') || name.includes('fl') || name.includes('fr');
+                    registerWheel(node, isFront);
+                }
+            });
+            vehicleVisual.add(model);
+        }, undefined, error => {
+            console.error('Car model could not be loaded:', error);
+            const fallback = new THREE.Mesh(new THREE.BoxGeometry(2, 1, 4), mat(0xd82d2d, 0.4));
+            fallback.position.y = 0.7; fallback.castShadow = true; vehicleVisual.add(fallback);
+            for (const x of [-1.05, 1.05]) for (const z of [-1.25, 1.25]) {
+                const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.24, 16), mat(0x171717));
+                wheel.rotation.z = Math.PI / 2; wheel.position.set(x, 0.38, z); wheel.castShadow = true; vehicleVisual.add(wheel);
+                registerWheel(wheel, z > 0);
+            }
+        });
+        camera.position.set(0, 5, -11); controls.target.set(0, 1, 0);
+
+        const wheelElement = document.getElementById('steering-wheel');
+        let isDraggingWheel = false, currentWheelRotation = 0, springFrame = null, lastPointerAngle = 0, activePointerId = null;
+        const getAngle = (x, y) => { const r = wheelElement.getBoundingClientRect(); return Math.atan2(y - r.top - r.height / 2, x - r.left - r.width / 2) * 180 / Math.PI; };
+        wheelElement.addEventListener('pointerdown', e => {
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            e.preventDefault(); if (springFrame !== null) cancelAnimationFrame(springFrame);
+            springFrame = null; isDraggingWheel = true; activePointerId = e.pointerId;
+            lastPointerAngle = getAngle(e.clientX, e.clientY); wheelElement.setPointerCapture(e.pointerId);
+        });
+        document.addEventListener('pointermove', e => {
+            if (!isDraggingWheel || e.pointerId !== activePointerId) return;
+            e.preventDefault(); const next = getAngle(e.clientX, e.clientY);
+            let difference = next - lastPointerAngle;
+            if (difference > 180) difference -= 360; if (difference < -180) difference += 360;
+            lastPointerAngle = next; currentWheelRotation = THREE.MathUtils.clamp(currentWheelRotation + difference, -150, 150);
+            wheelElement.style.transform = `rotate(${currentWheelRotation}deg)`; steerInput = currentWheelRotation / 150;
+        }, { passive: false });
+        function releaseWheel(e) {
+            if (!isDraggingWheel || e.pointerId !== activePointerId) return;
+            isDraggingWheel = false; activePointerId = null;
+            const returnToCenter = () => {
+                if (isDraggingWheel) return;
+                currentWheelRotation *= 0.82;
+                if (Math.abs(currentWheelRotation) < 0.8) { currentWheelRotation = 0; steerInput = 0; wheelElement.style.transform = 'rotate(0deg)'; springFrame = null; return; }
+                steerInput = currentWheelRotation / 150; wheelElement.style.transform = `rotate(${currentWheelRotation}deg)`;
+                springFrame = requestAnimationFrame(returnToCenter);
+            };
+            springFrame = requestAnimationFrame(returnToCenter);
+        }
+        document.addEventListener('pointerup', releaseWheel); document.addEventListener('pointercancel', releaseWheel);
+        function bindPedal(id, onDown, onUp) {
+            const button = document.getElementById(id);
+            button.addEventListener('pointerdown', e => { e.preventDefault(); button.setPointerCapture(e.pointerId); onDown(); });
+            button.addEventListener('pointerup', e => { e.preventDefault(); onUp(); });
+            button.addEventListener('pointercancel', onUp); button.addEventListener('lostpointercapture', onUp);
+        }
+        bindPedal('btn-gas', () => throttleInput = 1, () => throttleInput = 0);
+        bindPedal('btn-brake', () => brakeInput = 1, () => brakeInput = 0);
+        bindPedal('btn-reverse', () => throttleInput = -1, () => throttleInput = 0);
+
+        const camButton = document.getElementById('cam-toggle');
+        camButton.addEventListener('click', () => {
+            currentCamMode = currentCamMode === 'follow' ? 'orbit' : 'follow';
+            controls.enabled = currentCamMode === 'orbit'; camButton.textContent = `CAM: ${currentCamMode.toUpperCase()}`;
+        });
+        const shift = direction => { currentGear = THREE.MathUtils.clamp(currentGear + direction, 0, gearRatios.length - 1); };
+        document.getElementById('gear-up').addEventListener('click', () => shift(1));
+        document.getElementById('gear-down').addEventListener('click', () => shift(-1));
+        window.addEventListener('keydown', e => {
+            if (e.repeat) return;
+            if (e.key.toLowerCase() === 'e') shift(1);
+            if (e.key.toLowerCase() === 'q') shift(-1);
+            if (e.key.toLowerCase() === 'w' || e.key === 'ArrowUp') throttleInput = 1;
+            if (e.key.toLowerCase() === 's' || e.key === 'ArrowDown') brakeInput = 1;
+            if (e.key === ' ') brakeInput = 1;
+            if (e.key.toLowerCase() === 'r') throttleInput = -1;
+        });
+        window.addEventListener('keyup', e => {
+            if (['w', 'arrowup', 'r'].includes(e.key.toLowerCase())) throttleInput = 0;
+            if (['s', 'arrowdown', ' '].includes(e.key.toLowerCase())) brakeInput = 0;
+        });
+        const speedDisplay = document.getElementById('speedometer'), gearDisplay = document.getElementById('gear-display');
+        const forward = new THREE.Vector3(), right = new THREE.Vector3();
+        const clock = new THREE.Clock();
+        const carHalfWidth = 1.0, carHalfLength = 2.0;
+        function surfaceGrip(x, z) {
+            if (x > 17 && x < 41 && z > 9 && z < 31) return 0.62;
+            if (x > 17 && x < 41 && z > -31 && z < -9) return 0.48;
+            return 1.0;
+        }
+        function resolveCollisions() {
+            const c = Math.cos(currentHeading), s = Math.sin(currentHeading);
+            const carXAxis = { x: c, z: -s }, carZAxis = { x: s, z: c };
+            for (const obstacle of colliders) {
+                const dx = carGroup.position.x - obstacle.x, dz = carGroup.position.z - obstacle.z;
+                let worldNX, worldNZ, penetration;
+                if (obstacle.type === 'circle') {
+                    const localX = dx * c - dz * s, localZ = dx * s + dz * c;
+                    const closestX = THREE.MathUtils.clamp(localX, -carHalfWidth, carHalfWidth);
+                    const closestZ = THREE.MathUtils.clamp(localZ, -carHalfLength, carHalfLength);
+                    let nx = localX - closestX, nz = localZ - closestZ;
+                    const distance = Math.hypot(nx, nz);
+                    if (distance >= obstacle.radius) continue;
+                    if (distance < 0.0001) { nx = 0; nz = localZ >= 0 ? 1 : -1; }
+                    else { nx /= distance; nz /= distance; }
+                    penetration = obstacle.radius - distance;
+                    worldNX = nx * c + nz * s; worldNZ = -nx * s + nz * c;
+                } else {
+                    const axes = [carXAxis, carZAxis, { x: 1, z: 0 }, { x: 0, z: 1 }];
+                    let minimumOverlap = Infinity;
+                    let normalX = 0, normalZ = 0;
+                    let separated = false;
+                    for (const axis of axes) {
+                        const carRadius = carHalfWidth * Math.abs(axis.x * carXAxis.x + axis.z * carXAxis.z)
+                            + carHalfLength * Math.abs(axis.x * carZAxis.x + axis.z * carZAxis.z);
+                        const boxRadius = obstacle.halfWidth * Math.abs(axis.x) + obstacle.halfDepth * Math.abs(axis.z);
+                        const centerDistance = dx * axis.x + dz * axis.z;
+                        const overlap = carRadius + boxRadius - Math.abs(centerDistance);
+                        if (overlap <= 0) { separated = true; break; }
+                        if (overlap < minimumOverlap) {
+                            minimumOverlap = overlap;
+                            const direction = centerDistance >= 0 ? 1 : -1;
+                            normalX = axis.x * direction; normalZ = axis.z * direction;
+                        }
+                    }
+                    if (separated) continue;
+                    penetration = minimumOverlap;
+                    worldNX = normalX; worldNZ = normalZ;
+                }
+                carGroup.position.x += worldNX * penetration;
+                carGroup.position.z += worldNZ * penetration;
+                const intoSurface = velocity.x * worldNX + velocity.z * worldNZ;
+                if (intoSurface < 0) {
+                    velocity.x -= worldNX * intoSurface * 1.18;
+                    velocity.z -= worldNZ * intoSurface * 1.18;
+                }
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = Math.min(clock.getDelta(), 0.05);
+            forward.set(Math.sin(currentHeading), 0, Math.cos(currentHeading));
+            right.set(Math.cos(currentHeading), 0, -Math.sin(currentHeading));
+            carSpeed = velocity.dot(forward);
+            const grip = surfaceGrip(carGroup.position.x, carGroup.position.z);
+            const tireLimit = 9.81 * grip;
+
+            const targetSteer = -steerInput * maxSteerAngle;
+            steeringAngle += (targetSteer - steeringAngle) * (1 - Math.exp(-5 * delta));
+            // Reduce steering sensitivity progressively with speed instead of abruptly clipping the angle.
+            const effectiveSteer = steeringAngle / (1 + Math.abs(carSpeed) * 0.08);
+            brakePressure += (brakeInput - brakePressure) * (1 - Math.exp(-(brakeInput ? 5 : 8) * delta));
+
+            enginePower += ((throttleInput === 0 ? 0 : 1) - enginePower) * (1 - Math.exp(-2.2 * delta));
+            const gearLimit = gearMaxSpeeds[currentGear];
+            const rpmFraction = THREE.MathUtils.clamp(Math.abs(carSpeed) / gearLimit, 0, 1);
+            const torqueCurve = 0.7 + 0.3 * Math.sin(Math.PI * 0.78 * rpmFraction);
+            let driveAcceleration = 0;
+            if (throttleInput > 0) {
+                const limiter = THREE.MathUtils.clamp((gearLimit - Math.max(carSpeed, 0)) / (gearLimit * 0.035), 0, 1);
+                driveAcceleration = 7.8 * gearRatios[currentGear] * torqueCurve * enginePower * limiter;
+            } else if (throttleInput < 0) {
+                driveAcceleration = -4.0 * enginePower;
+            }
+
+            let longitudinalAcceleration = driveAcceleration;
+            if (brakePressure > 0 && Math.abs(carSpeed) > 0.03) {
+                const brakeDeceleration = Math.min(7.2, tireLimit * 0.72);
+                longitudinalAcceleration -= Math.sign(carSpeed) * brakeDeceleration * brakePressure;
+            }
+            longitudinalAcceleration -= 0.00034 * carSpeed * Math.abs(carSpeed) + 0.025 * carSpeed;
+            // Leave grip available for cornering rather than using all tire traction longitudinally.
+            const longitudinalLimit = tireLimit * 0.78;
+            longitudinalAcceleration = THREE.MathUtils.clamp(longitudinalAcceleration, -longitudinalLimit, longitudinalLimit);
+            const updatedForwardSpeed = carSpeed + longitudinalAcceleration * delta;
+            // A soft rev limiter caps only forward motion, leaving lateral motion untouched.
+            if (updatedForwardSpeed > gearLimit) longitudinalAcceleration = (gearLimit - carSpeed) / delta;
+            if (updatedForwardSpeed < -8) longitudinalAcceleration = (-8 - carSpeed) / delta;
+            velocity.addScaledVector(forward, longitudinalAcceleration * delta);
+
+            const lateralSpeed = velocity.dot(right);
+            const lateralGrip = Math.sqrt(Math.max(0, tireLimit * tireLimit - longitudinalAcceleration * longitudinalAcceleration));
+            const lateralResponse = 8.5 + Math.min(Math.abs(carSpeed), 25) * 0.12;
+            const lateralAcceleration = THREE.MathUtils.clamp(-lateralSpeed * lateralResponse, -lateralGrip, lateralGrip);
+            velocity.addScaledVector(right, lateralAcceleration * delta);
+
+            let desiredYawRate = 0;
+            if (Math.abs(carSpeed) > 0.08) {
+                desiredYawRate = (carSpeed / wheelbase) * Math.tan(effectiveSteer);
+                const maxYawRate = lateralGrip / Math.max(Math.abs(carSpeed), 1);
+                desiredYawRate = THREE.MathUtils.clamp(desiredYawRate, -maxYawRate, maxYawRate);
+            }
+            yawRate += (desiredYawRate - yawRate) * (1 - Math.exp(-5 * delta));
+            currentHeading += yawRate * delta;
+            carGroup.rotation.y = currentHeading;
+            carGroup.position.addScaledVector(velocity, delta);
+            resolveCollisions();
+
+            const targetRoll = THREE.MathUtils.clamp(lateralAcceleration * 0.009, -0.1, 0.1);
+            const targetPitch = THREE.MathUtils.clamp(-longitudinalAcceleration * 0.004, -0.05, 0.05);
+            rollVelocity += ((targetRoll - bodyRoll) * 30 - rollVelocity * 8) * delta;
+            pitchVelocity += ((targetPitch - bodyPitch) * 30 - pitchVelocity * 8) * delta;
+            bodyRoll += rollVelocity * delta; bodyPitch += pitchVelocity * delta;
+            vehicleVisual.rotation.z = bodyRoll; vehicleVisual.rotation.x = bodyPitch;
+            forward.set(Math.sin(currentHeading), 0, Math.cos(currentHeading));
+            carSpeed = velocity.dot(forward);
+            wheelStates.forEach(state => {
+                const steering = state.isFront
+                    ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), effectiveSteer)
+                    : new THREE.Quaternion();
+                const axle = new THREE.Vector3(); axle[state.axleAxis] = 1;
+                const spin = new THREE.Quaternion().setFromAxisAngle(axle, carSpeed * delta / 0.35);
+                state.node.quaternion.copy(steering).multiply(state.baseQuaternion).multiply(spin);
+            });
+            speedDisplay.innerHTML = `${Math.round(Math.abs(carSpeed) * 3.6)} <span>km/h</span>`;
+            gearDisplay.textContent = carSpeed < -0.5 ? 'GEAR R' : `GEAR ${currentGear + 1}`;
+
+            if (currentCamMode === 'follow') {
+                const offset = new THREE.Vector3(0, 4.5, -9).applyAxisAngle(new THREE.Vector3(0, 1, 0), currentHeading);
+                const idealPosition = carGroup.position.clone().add(offset);
+                camera.position.lerp(idealPosition, 1 - Math.exp(-4 * delta));
+                const lookTarget = carGroup.position.clone().add(new THREE.Vector3(0, 1.3, 3).applyAxisAngle(new THREE.Vector3(0, 1, 0), currentHeading));
+                controls.target.lerp(lookTarget, 1 - Math.exp(-5 * delta)); camera.lookAt(lookTarget);
+            } else controls.target.lerp(carGroup.position, 1 - Math.exp(-4 * delta));
+            controls.update(); renderer.render(scene, camera);
+        }
+        animate();
+        window.addEventListener('resize', () => {
+            camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
+        });
+    </script>
+</body>
+</html>
